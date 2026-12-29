@@ -2,12 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## [1.1.0] - 2026-12-29
 
-### Changed
+### Breaking
 
-- Require PHP 8.4 or later.
-- Bump PHPUnit to 13.4 for development.
+- Requires PHP 8.4 or later. Sites on PHP 8.2 or 8.3 can stay on 1.0.x until they upgrade PHP.
 
 ### Fixed
 
