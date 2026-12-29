@@ -21,3 +21,9 @@ lint-check:
 # Run all checks
 check:
     composer --no-plugins check
+
+# Run the checks GitHub runs, with the installed dependencies
+verify:
+    composer validate --no-check-publish --no-plugins
+    composer --no-plugins audit
+    composer --no-plugins check
