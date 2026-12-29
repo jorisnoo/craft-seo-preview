@@ -63,8 +63,8 @@ final class PreviewTemplateTest extends TestCase
         $fs->mkdir($tmp);
         try {
             $fs->dumpFile("$tmp/preview.html", $html);
-            $chrome = getenv('CHROME_BIN') ?: (new ExecutableFinder)->find('google-chrome');
-            self::assertNotEmpty($chrome, 'Install Chrome/Chromium and set CHROME_BIN to its executable.');
+            $chrome = $this->chrome();
+            self::assertNotEmpty($chrome, 'Install Chrome/Chromium or set CHROME_BIN to its executable.');
             $process = new Process([$chrome, '--headless', '--disable-gpu', '--no-first-run', '--disable-background-networking', "--user-data-dir=$tmp/profile", '--dump-dom', "file://$tmp/preview.html"]);
             $process->mustRun();
             $doc = new Crawler($process->getOutput());
@@ -77,5 +77,17 @@ final class PreviewTemplateTest extends TestCase
         } finally {
             $fs->remove($tmp);
         }
+    }
+
+    private function chrome(): ?string
+    {
+        $finder = new ExecutableFinder;
+
+        // The macOS apps do not put their executable on PATH.
+        return getenv('CHROME_BIN')
+            ?: $finder->find('google-chrome')
+            ?: $finder->find('chromium')
+            ?: $finder->find('Google Chrome', null, ['/Applications/Google Chrome.app/Contents/MacOS'])
+            ?: $finder->find('Chromium', null, ['/Applications/Chromium.app/Contents/MacOS']);
     }
 }
