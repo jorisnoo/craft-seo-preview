@@ -157,6 +157,12 @@ final class PreviewControllerTest extends TestCase
         self::assertSame(88, $response->variables['entry']->id);
     }
 
+    public function test_same_token_link_shows_the_canonical_element_once_its_draft_is_gone(): void
+    {
+        $this->installPreviewDraft(id: 42);
+        self::assertSame($this->entry, $this->controller->actionIndex()->variables['entry']);
+    }
+
     public static function mismatchedPreview(): iterable
     {
         yield 'another element' => [43, 7, true];
@@ -172,11 +178,11 @@ final class PreviewControllerTest extends TestCase
         $this->controller->actionIndex();
     }
 
-    private function installPreviewDraft(int $canonicalId = 42, int $siteId = 7, bool $previewing = true): void
+    private function installPreviewDraft(int $canonicalId = 42, int $siteId = 7, bool $previewing = true, int $id = 88): void
     {
         $this->router->checkToken = false;
         $this->request->method('getToken')->willReturn('preview');
-        $this->entry->id = 88;
+        $this->entry->id = $id;
         $this->entry->siteId = $siteId;
         $this->entry->setCanonicalId($canonicalId);
         $this->entry->previewing = $previewing;

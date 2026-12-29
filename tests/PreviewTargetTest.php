@@ -32,6 +32,37 @@ final class PreviewTargetTest extends TestCase
     #[DataProvider('routingModes')]
     public function test_registered_target_uses_the_elements_site_in_a_cp_request(bool $pretty, bool $pathInfo, string $path, ?string $queryRoute): void
     {
+        $this->assertTarget($this->entry(42), '42', $pretty, $pathInfo, $path, $queryRoute);
+    }
+
+    #[DataProvider('routingModes')]
+    public function test_provisional_draft_target_outlives_the_draft(bool $pretty, bool $pathInfo, string $path, ?string $queryRoute): void
+    {
+        // Craft deletes a provisional draft when its changes are saved or
+        // discarded, then resolves the same token to the canonical element.
+        $draft = $this->entry(88, canonicalId: 42);
+        $draft->isProvisionalDraft = true;
+        $this->assertTarget($draft, '42', $pretty, $pathInfo, $path, $queryRoute);
+    }
+
+    public function test_saved_draft_target_keeps_the_drafts_own_id(): void
+    {
+        $this->assertTarget($this->entry(88, canonicalId: 42), '88', true, false, '/de/seopreview/preview', null);
+    }
+
+    private function entry(int $id, ?int $canonicalId = null): Entry
+    {
+        $entry = $this->createStub(Entry::class);
+        $entry->id = $id;
+        $entry->siteId = 7;
+        $entry->method('getCanonicalId')->willReturn($canonicalId ?? $id);
+        $entry->method('getUrl')->willReturn('https://de.example.test/de/article');
+
+        return $entry;
+    }
+
+    private function assertTarget(Entry $entry, string $elementId, bool $pretty, bool $pathInfo, string $path, ?string $queryRoute): void
+    {
         $app = $this->createPartialMock(Application::class, ['onInit']);
         Craft::$app = $app;
         $app->method('onInit')->willReturnCallback(static fn ($fn) => $fn());
@@ -63,11 +94,7 @@ final class PreviewTargetTest extends TestCase
         $i18n = $this->createStub(I18N::class);
         $i18n->method('translate')->willReturn('SEO Preview');
         $app->setComponents(compact('config', 'request', 'sites', 'i18n'));
-        $entry = $this->createStub(Entry::class);
-        $entry->id = 42;
-        $entry->siteId = 7;
         $entry->method('getSite')->willReturn($site);
-        $entry->method('getUrl')->willReturn('https://de.example.test/de/article');
         try {
             new SeoPreview('seo-preview', $app);
             $event = new RegisterPreviewTargetsEvent;
@@ -76,7 +103,7 @@ final class PreviewTargetTest extends TestCase
             self::assertSame('de.example.test', $url['host']);
             self::assertSame($path, $url['path']);
             parse_str($url['query'], $query);
-            self::assertSame('42', $query['elementId']);
+            self::assertSame($elementId, $query['elementId']);
             self::assertSame('7', $query['siteId']);
             self::assertSame($queryRoute, $query['p'] ?? null);
             self::assertSame($primary, $current);
