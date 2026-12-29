@@ -65,7 +65,12 @@ class SeoPreview extends Plugin
     private static function previewUrl(Element $element): string
     {
         $path = 'seopreview/preview';
-        $params = ['elementId' => $element->id, 'siteId' => $element->siteId];
+        $params = [
+            // Saving or discarding deletes a provisional draft. Craft's token
+            // names the canonical element, so the link has to match that.
+            'elementId' => $element->isProvisionalDraft ? $element->getCanonicalId() : $element->id,
+            'siteId' => $element->siteId,
+        ];
         $general = Craft::$app->getConfig()->getGeneral();
         $base = $element->getSite()->getBaseUrl();
         if ($general->omitScriptNameInUrls || ! $base || ! UrlHelper::isAbsoluteUrl($base)) {

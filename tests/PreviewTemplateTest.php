@@ -2,32 +2,17 @@
 
 namespace Noo\CraftSeoPreview\Tests;
 
-use craft\web\twig\tokenparsers\ExitTokenParser;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
-use Twig\Environment;
 use Twig\Error\RuntimeError;
-use Twig\Loader\FilesystemLoader;
-use Twig\TwigFilter;
-use Twig\TwigFunction;
 use yii\web\NotFoundHttpException;
 
 final class PreviewTemplateTest extends TestCase
 {
-    private function twig(string $head = ''): Environment
-    {
-        $twig = new Environment(new FilesystemLoader(dirname(__DIR__).'/src/templates'), ['strict_variables' => true]);
-        $twig->addTokenParser(new ExitTokenParser);
-        $twig->addFilter(new TwigFilter('t', static fn ($message) => $message));
-        $twig->addFunction(new TwigFunction('head', static fn () => $head, ['is_safe' => ['html']]));
-        $twig->addFunction(new TwigFunction('beginBody', static fn () => ''));
-        $twig->addFunction(new TwigFunction('endBody', static fn () => ''));
-
-        return $twig;
-    }
+    use RendersPreviewTemplate;
 
     public function test_direct_template_render_is_not_a_guest_preview(): void
     {
@@ -56,7 +41,8 @@ final class PreviewTemplateTest extends TestCase
         $html = $this->twig($head)->render('_seo.twig', [
             'hasPartial' => false,
             'hostName' => 'de.example.test',
-            'entry' => ['site' => ['language' => 'de', 'baseUrl' => '/de/'], 'url' => '/de/article'],
+            'publicUrl' => '/de/article',
+            'entry' => ['site' => ['language' => 'de', 'baseUrl' => '/de/']],
         ]);
         $tmp = sys_get_temp_dir().'/seo-preview-'.bin2hex(random_bytes(8));
         $fs = new Filesystem;

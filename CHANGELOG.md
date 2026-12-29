@@ -9,6 +9,11 @@ All notable changes to this project will be documented in this file.
 - Require PHP 8.4 or later.
 - Bump PHPUnit to 13.4 for development.
 
+### Fixed
+
+- SEO Preview links opened from autosaved changes keep working after those changes are saved or discarded.
+- The Google card shows the page’s public address, without Craft’s private preview tokens.
+
 ## [1.0.2] - 2026-11-19
 
 ### Fixed
