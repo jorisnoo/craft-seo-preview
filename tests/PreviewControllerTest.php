@@ -3,12 +3,15 @@
 namespace Noo\CraftSeoPreview\Tests;
 
 use Craft;
+use craft\config\GeneralConfig;
 use craft\elements\Entry;
 use craft\elements\User;
 use craft\events\AuthorizationCheckEvent;
 use craft\models\Site;
+use craft\services\Config;
 use craft\services\Elements;
 use craft\services\Sites;
+use craft\services\Tokens;
 use craft\web\Application;
 use craft\web\Request;
 use craft\web\Response;
@@ -20,6 +23,7 @@ use Noo\CraftSeoPreview\controllers\PreviewController;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DomCrawler\Crawler;
 use yii\base\ExitException;
 use yii\web\BadRequestHttpException;
 use yii\web\ErrorHandler;
@@ -28,7 +32,11 @@ use yii\web\ForbiddenHttpException;
 #[AllowMockObjectsWithoutExpectations]
 final class PreviewControllerTest extends TestCase
 {
+    use RendersPreviewTemplate;
+
     private PreviewController $controller;
+
+    private GeneralConfig $general;
 
     private Request $request;
 
@@ -48,8 +56,9 @@ final class PreviewControllerTest extends TestCase
     {
         $app = $this->createPartialMock(Application::class, ['getIsMultiSite', 'getIsLive', 'end']);
         Craft::$app = $app;
-        $this->request = $this->createPartialMock(Request::class, ['getToken', 'getIsLivePreview', 'hasValidSiteToken', 'validateCsrfToken']);
+        $this->request = $this->createPartialMock(Request::class, ['getToken', 'getSiteToken', 'getIsPreview', 'getIsLivePreview', 'getScriptUrl', 'hasValidSiteToken', 'validateCsrfToken']);
         $this->request->method('validateCsrfToken')->willReturn(true);
+        $this->request->setIsConsoleRequest(false);
         $this->request->setIsCpRequest(false);
         $this->request->setQueryParams(['siteId' => '7', 'elementId' => '42']);
         $this->request->setBodyParams([]);
@@ -62,11 +71,17 @@ final class PreviewControllerTest extends TestCase
         $this->sites = $this->createMock(Sites::class);
         $this->sites->method('getCurrentSite')->willReturn($this->site);
         $this->sites->method('getSiteById')->willReturnMap([[7, true, $this->site]]);
-        $this->entry = $this->createPartialMock(Entry::class, ['canView']);
+        $this->entry = $this->createPartialMock(Entry::class, ['canView', 'behaviors']);
         $this->entry->id = 42;
         $this->entry->siteId = 7;
         $this->elements = $this->createPartialMock(Elements::class, ['getElementById']);
+        $this->general = $this->createStub(GeneralConfig::class);
+        $this->general->omitScriptNameInUrls = true;
+        $config = $this->createStub(Config::class);
+        $config->method('getGeneral')->willReturn($this->general);
         $app->setComponents([
+            'config' => $config,
+            'tokens' => $this->createStub(Tokens::class),
             'request' => $this->request,
             'response' => new Response,
             'user' => $this->session,
@@ -161,6 +176,55 @@ final class PreviewControllerTest extends TestCase
     {
         $this->installPreviewDraft(id: 42);
         self::assertSame($this->entry, $this->controller->actionIndex()->variables['entry']);
+    }
+
+    public static function tokenPreviews(): iterable
+    {
+        $clean = 'https://de.example.test/de/news/hello';
+        yield 'live preview' => [['x-craft-live-preview' => 'hash'], [], 'news/hello', $clean];
+        yield 'shared link' => [['x-craft-preview' => 'hash'], [], 'news/hello', $clean];
+        yield 'renamed token parameters' => [['x-craft-preview' => 'hash', 'site-key' => 'secret'], ['tokenParam' => 'key', 'siteToken' => 'site-key'], 'news/hello', $clean];
+        yield 'homepage' => [['x-craft-live-preview' => 'hash'], [], Entry::HOMEPAGE_URI, 'https://de.example.test/de/'];
+        yield 'path parameter and other parameters' => [['x-craft-live-preview' => 'hash'], ['omitScriptNameInUrls' => false], 'news/hello?page=2#top', 'https://de.example.test/index.php?p=news/hello&page=2#top'];
+    }
+
+    #[DataProvider('tokenPreviews')]
+    public function test_google_card_shows_the_public_url_during_a_token_preview(array $query, array $config, string $uri, string $expected): void
+    {
+        Craft::configure($this->general, $config);
+        $this->installPreviewDraft();
+        $this->entry->uri = $uri;
+        $this->request->setQueryParams($query + $this->request->getQueryParams());
+        $this->request->method('getIsPreview')->willReturn(true);
+        $this->request->method('getSiteToken')->willReturn($query[$this->general->siteToken] ?? null);
+        $this->request->method('getScriptUrl')->willReturn('/index.php');
+
+        self::assertStringContainsString("{$this->general->tokenParam}=preview", $this->entry->getUrl());
+        self::assertSame($expected, $this->googleCardUrl($this->controller->actionIndex()));
+    }
+
+    public function test_google_card_hides_the_site_token_during_a_direct_visit(): void
+    {
+        $this->sites->method('getEditableSiteIds')->willReturn([7]);
+        $this->elements->method('getElementById')->willReturn($this->entry);
+        $this->entry->method('canView')->willReturn(true);
+        $this->entry->uri = 'news/hello';
+        $this->request->method('getSiteToken')->willReturn('secret');
+
+        self::assertStringContainsString('siteToken=secret', $this->entry->getUrl());
+        self::assertSame('https://de.example.test/de/news/hello', $this->googleCardUrl($this->controller->actionIndex()));
+    }
+
+    private function googleCardUrl(Response $response): string
+    {
+        // Reading custom element properties in Twig needs a class Craft generates.
+        $entry = [
+            'site' => ['language' => 'de', 'baseUrl' => $this->site->getBaseUrl()],
+            'url' => $response->variables['entry']->getUrl(),
+        ];
+        $html = $this->twig()->render('_seo.twig', compact('entry') + $response->variables);
+
+        return (new Crawler($html))->filter('.google-card__url')->text();
     }
 
     public static function mismatchedPreview(): iterable

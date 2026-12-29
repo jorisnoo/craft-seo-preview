@@ -4,6 +4,7 @@ namespace Noo\CraftSeoPreview\controllers;
 
 use Craft;
 use craft\base\ElementInterface;
+use craft\helpers\UrlHelper;
 use craft\web\Controller;
 use craft\web\View;
 use Noo\CraftSeoPreview\assets\SeoPreviewAsset;
@@ -76,7 +77,20 @@ class PreviewController extends Controller
             'entry' => $element,
             'hasPartial' => $view->doesTemplateExist('_helpers/seo.twig', View::TEMPLATE_MODE_SITE),
             'hostName' => parse_url($site->getBaseUrl() ?? '', PHP_URL_HOST) ?: '',
+            'publicUrl' => $this->publicUrl($element),
         ], View::TEMPLATE_MODE_SITE);
+    }
+
+    private function publicUrl(ElementInterface $element): string
+    {
+        // During previews Craft adds these to every site URL it generates.
+        $general = Craft::$app->getConfig()->getGeneral();
+        $url = $element->getUrl() ?? '';
+        foreach ([$general->tokenParam, $general->siteToken, 'x-craft-preview', 'x-craft-live-preview'] as $param) {
+            $url = UrlHelper::removeParam($url, $param);
+        }
+
+        return $url;
     }
 
     private function isReroutedPreview(): bool

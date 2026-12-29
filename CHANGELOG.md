@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - SEO Preview links opened from autosaved changes keep working after those changes are saved or discarded.
+- The Google card shows the page’s public address, without Craft’s private preview tokens.
 
 ## [1.0.2] - 2026-11-19
 
